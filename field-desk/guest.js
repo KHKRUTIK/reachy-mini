@@ -48,3 +48,38 @@
   document.addEventListener("fullscreenchange", () => { full.textContent = document.fullscreenElement ? "Exit full screen" : "Full screen"; });
   poll();
 })();
+
+// Guest display automatically mirrors the physical robot, without changing
+// the operator's independent home-page mirror session.
+(() => {
+  const portrait = document.querySelector(".robot-art");
+  const status = document.getElementById("poseConnection");
+  if (!portrait || !status) return;
+  const viewer = animateReachyPortrait(portrait);
+  let active = true, state = "offline", retry = null;
+  const connection = createPoseConnection(viewer, (next) => {
+    state = next;
+    clearTimeout(retry);
+    status.hidden = next === "live";
+    status.textContent = next === "connecting" ? "Connecting to robot…" :
+      next === "offline" ? "Robot offline" : "";
+    if (active && !document.hidden && next === "offline") {
+      retry = setTimeout(connect, 3000);
+    }
+  });
+  function connect() {
+    if (active && !document.hidden && state === "offline") connection.toggle();
+  }
+  function suspend() {
+    clearTimeout(retry);
+    if (state !== "offline") connection.toggle();
+    clearTimeout(retry);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) suspend();
+    else connect();
+  });
+  window.addEventListener("pagehide", () => { active = false; suspend(); });
+  window.addEventListener("pageshow", event => { if (event.persisted) { active = true; connect(); } });
+  connect();
+})();

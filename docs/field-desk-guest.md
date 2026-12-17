@@ -15,7 +15,11 @@ Keep the existing Windows start.ps1 and stop.ps1 scripts.
    `powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1 -Mode greeter`
 5. Open the Luma scanner as before, with its extension and Reachy camera selected.
 6. Click **Guest camera** in Field Desk. Move the new tab/window to the guest
-   display, click Full screen and let the guest align their phone in the guide.
+   display, then click Full screen. The left-hand animated Reachy automatically
+   mirrors the physical robot pose when the local daemon is available. The
+   right-hand square shows the real camera view and the QR alignment guide.
+   A clearly labelled demo figure is shown while the pose stream is unavailable.
+   Let the guest align their phone in the guide. The operator home page is unchanged.
    This is the raw Reachy SDK camera view, not the digitally zoomed/enhanced Luma
    feed; the alignment box is advisory, not a measured distance or a check-in result.
    The Luma scanner remains responsible for actual check-in.

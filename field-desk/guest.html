@@ -1,30 +1,161 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Reachy · Guest check-in</title>
-<style>
-:root{font-family: "Segoe UI",system-ui,sans-serif;color:#f1f0ec;background:#20211f;color-scheme:dark}
-*{box-sizing:border-box}body{margin:0;min-height:100svh;display:flex;flex-direction:column;padding:clamp(16px,3vw,36px);gap:18px}
-header{display:flex;align-items:center;justify-content:space-between;gap:15px}header div{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:600}
-header img{width:38px;height:38px;object-fit:contain;background:#f1f0ec;border-radius:50%;padding:4px}
-button{font:inherit;color:inherit;background:transparent;border:1px solid #777872;border-radius:4px;padding:10px 14px;cursor:pointer}
-button:focus-visible{outline:2px solid #ed966e;outline-offset:3px}
-main{flex:1;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:18px;text-align:center}
-h1{font-size:clamp(32px,5vw,62px);font-weight:550;letter-spacing:-.055em;line-height:1.05;margin:0}
-p{margin:8px 0 0;font-size:clamp(16px,2vw,22px);color:#c9c9c2}
-.camera{margin:0 auto;position:relative;width:min(100%,1100px);aspect-ratio:16/9;max-height:65svh;background:#111210;display:grid;place-items:center;overflow:hidden;border:1px solid #4c4d48;border-radius:10px}
-.camera img{width:100%;height:100%;object-fit:contain;display:block;position:absolute;inset:0}
-.camera img[hidden],.guide[hidden]{display:none}
-.guide{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:55%;aspect-ratio:1;max-width:62%;border:2px solid #f1f0ec;border-radius:14px;box-shadow:0 0 0 999px #0002;pointer-events:none}
-.guide span{display:block;position:absolute;top:-28px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:14px;background:#20211fdd;border-radius:3px;padding:4px 9px}
-#state{position:relative;color:#c9c9c2;padding:15px;text-align:center;font-size:clamp(16px,2.2vw,25px)}
-#state.live{align-self:end;justify-self:start;margin:12px;color:#fff;background:#20211fd9;font-size:14px;border-radius:4px;padding:8px 12px}
-#state.live::before{content:"";display:inline-block;margin-right:8px;background:#8cbc91;width:8px;height:8px;border-radius:50%}
-.instructions{display:flex;justify-content:center;gap:clamp(16px,5vw,60px);flex-wrap:wrap;color:#f1f0ec;font-size:clamp(14px,1.8vw,19px)}
-.instructions strong{color:#ed966e;font-weight:650}
-@media (max-width:520px){body{gap:14px}main{grid-template-rows:auto auto auto}.camera{aspect-ratio:4/3}.instructions{flex-direction:column;gap:7px}.guide span{font-size:11px}}
-</style></head>
-<body><header><div><img src="reachy-face-logo.png" alt="">Reachy · Check-in</div><button id="fullscreen" type="button">Full screen</button></header>
-<main><div><h1>Show Reachy your ticket.</h1><p>Position your QR code inside the guide.</p></div>
-<div class="camera"><img id="cameraImage" alt="Live view from Reachy's camera" hidden><div class="guide" id="guide" hidden><span>Align QR here</span></div><div id="state" role="status" aria-live="polite">Connecting to Reachy's camera…</div></div>
-<div class="instructions"><span><strong>1.</strong> Open your ticket QR code</span><span><strong>2.</strong> Adjust distance until it fits</span><span><strong>3.</strong> Hold still for check-in</span></div></main>
-<script src="guest.js"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f1f0ec">
+  <title>Reachy · Guest check-in</title>
+  <style>
+    :root{font-family:"Plus Jakarta Sans","Segoe UI",system-ui,sans-serif;color:#1b1b1a;background:#f1f0ec;color-scheme:light;--muted:#666763;--line:#c9c8c2;--accent:#c85a30}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100svh}
+    .guest-app{max-width:1320px;min-height:100svh;margin:auto;padding:0 clamp(16px,4vw,36px) 22px;display:flex;flex-direction:column}
+    header{min-height:60px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line)}
+    .brand{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;letter-spacing:-.03em}
+    .brand img{width:36px;height:31px;object-fit:contain}
+    button{font:inherit;cursor:pointer;color:inherit;background:transparent}
+    button:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+    #fullscreen{border:1px solid #b8b7b1;border-radius:3px;padding:9px 14px;font-size:13px}
+    #fullscreen:hover{border-color:var(--accent);color:var(--accent)}
+    main{flex:1;display:flex;flex-direction:column;justify-content:center;padding:clamp(18px,4vh,44px) 0;gap:clamp(16px,3vh,30px)}
+    .intro{text-align:center}
+    h1{font-size:clamp(32px,5vw,58px);font-weight:550;letter-spacing:-.06em;line-height:1.08;margin:0}
+    .intro p{font-size:clamp(14px,1.6vw,19px);color:var(--muted);margin:10px auto 0;max-width:620px}
+    .guest-views{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);align-items:center;gap:clamp(18px,4vw,65px);max-width:1050px;width:100%;margin:0 auto}
+    .robot-art,.camera-view{margin:0;min-width:0;display:grid;justify-items:center;align-content:center;gap:11px}
+    .portrait-toggle{display:block;width:100%;height:clamp(180px,49vh,450px);border:0;padding:0;cursor:pointer}
+    .robot-art svg{display:block;width:100%;height:100%;overflow:visible}
+    .viewer-bar,.camera-caption{font-size:13px;color:var(--muted);text-align:center;line-height:1.4;min-height:36px}
+    #viewSource{display:inline-flex;align-items:center;gap:7px}
+    #viewSource::before{content:"";width:7px;height:7px;border-radius:50%;background:#8b8884}
+    .robot-art[data-live] #viewSource::before{background:#4d815c}
+    #poseConnection{display:block;font-size:11px}
+    #poseConnection[hidden]{display:none}
+    .camera{position:relative;width:min(100%,50vh,450px);aspect-ratio:1;background:#20211f;display:grid;place-items:center;overflow:hidden;border:1px solid #555651;border-radius:10px;isolation:isolate}
+    .camera img{width:100%;height:100%;object-fit:contain;display:block;position:absolute;inset:0}
+    .camera img[hidden],.guide[hidden]{display:none}
+    .guide{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:40%;aspect-ratio:1;border:2px solid #fff;border-radius:8px;box-shadow:0 0 0 900px #0002;pointer-events:none}
+    .guide span{position:absolute;top:-23px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:11px;color:white;background:#20211fdd;border-radius:3px;padding:3px 6px}
+    #state{position:relative;color:#ddd;padding:16px;text-align:center;font-size:clamp(12px,1.4vw,17px);max-width:100%}
+    #state.live{align-self:end;justify-self:start;margin:8px;color:#fff;background:#20211fd9;font-size:11px;border-radius:4px;padding:6px 9px}
+    #state.live::before{content:"";display:inline-block;margin-right:6px;background:#8cbc91;width:7px;height:7px;border-radius:50%}
+    .camera-caption strong{display:block;font-size:14px;font-weight:600;color:#1b1b1a}
+    .guest-note{border-top:1px solid var(--line);padding-top:14px;text-align:center;font-size:13px;color:var(--muted);margin:0}
+    @media(max-width:600px){header{min-height:48px}.guest-app{padding-bottom:15px}main{justify-content:flex-start;padding-top:25px;gap:18px}.guest-views{gap:12px;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)}.portrait-toggle{height:clamp(120px,43vw,220px)}.camera{width:100%;border-radius:7px}.viewer-bar,.camera-caption{font-size:11px;min-height:36px}.camera-caption strong{font-size:12px}#state{font-size:11px;padding:8px}.guide span{top:-19px;font-size:9px}.guest-note{font-size:12px}}
+    @media(max-height:500px) and (min-width:601px){main{padding:12px 0;gap:8px}h1{font-size:30px}.intro p{font-size:13px;margin-top:5px}.portrait-toggle{height:45vh;min-height:110px}.camera{width:min(100%,45vh)}.guest-note{padding-top:8px}}
+  </style>
+</head>
+<body>
+  <div class="guest-app">
+    <header><div class="brand"><img src="reachy-face-logo.png" alt="">Reachy · Check-in</div><button id="fullscreen" type="button">Full screen</button></header>
+    <main>
+      <div class="intro"><h1>Show Reachy your ticket.</h1><p>Adjust your phone until the QR code fits inside the guide, then hold still.</p></div>
+      <div class="guest-views">
+        <figure class="robot-art">
+          <button class="portrait-toggle" id="portraitMotion" type="button" aria-label="Pause Reachy animation" title="Pause Reachy animation" aria-describedby="viewSource">
+          <svg viewBox="-160 -45 1220 1740" aria-hidden="true" focusable="false">
+            <defs>
+              <radialGradient id="bodyCeramic" cx=".32" cy=".27" r=".85">
+                <stop stop-color="#f5f4fb"/><stop offset=".48" stop-color="#d9d9e5"/>
+                <stop offset=".81" stop-color="#ababbd"/><stop offset="1" stop-color="#808293"/>
+              </radialGradient>
+              <linearGradient id="footFinish">
+                <stop stop-color="#262835"/><stop offset=".35" stop-color="#515364"/>
+                <stop offset=".76" stop-color="#333544"/><stop offset="1" stop-color="#20222b"/>
+              </linearGradient>
+              <radialGradient id="groundShade">
+                <stop stop-color="#191a21" stop-opacity=".23"/><stop offset="1" stop-color="#191a21" stop-opacity="0"/>
+              </radialGradient>
+              <radialGradient id="headPorcelain" cx="46%" cy="38%" r="72%" gradientTransform="translate(0 .04) scale(1 .96)">
+                <stop stop-color="#fafafd"/>
+                <stop offset=".64" stop-color="#e7e7ec"/>
+                <stop offset=".87" stop-color="#d2d2d8"/>
+                <stop offset="1" stop-color="#b1b2b8"/>
+              </radialGradient>
+              <linearGradient id="antennaMetal">
+                <stop stop-color="#191a1d"/>
+                <stop offset=".32" stop-color="#55565d"/>
+                <stop offset=".57" stop-color="#303136"/>
+                <stop offset="1" stop-color="#141518"/>
+              </linearGradient>
+              <linearGradient id="lensBezel" x2="0%" y2="100%">
+                <stop stop-color="#85858b"/>
+                <stop offset=".15" stop-color="#303036"/>
+                <stop offset=".7" stop-color="#08090b"/>
+                <stop offset="1" stop-color="#4c4d52"/>
+              </linearGradient>
+              <g id="antennaShaft" fill="url(#antennaMetal)" stroke="#222326" stroke-width="1.5">
+                <rect x="-7" y="93" width="14" height="360" rx="6"/>
+                <rect x="-15" y="79" width="30" height="50" rx="14"/>
+                <rect x="-18" y="299" width="36" height="64" rx="11"/>
+                <path d="M-14 311 H14 M-15 321 H15 M-15 331 H15 M-15 341 H15 M-14 351 H14"
+                      fill="none" stroke="#67686d" stroke-width="2.5"/>
+              </g>
+              <clipPath id="lensGlass">
+                <circle cx="326" cy="658" r="80"/>
+                <circle cx="584" cy="658" r="67"/>
+              </clipPath>
+            </defs>
+            <ellipse cx="450" cy="1564" rx="452" ry="62" fill="url(#groundShade)"/>
+            <path d="M167 1470 Q450 1425 733 1470 L718 1530 Q712 1570 450 1575
+                     Q189 1570 182 1530 Z" fill="url(#footFinish)"/>
+            <path d="M371 804 Q450 780 529 804 L546 945 H354 Z" fill="url(#footFinish)"/>
+            <g id="torsoPose">
+              <path d="M447 852 C583 848 647 892 696 992
+                       C750 1108 792 1333 769 1444 Q763 1493 716 1509
+                       C614 1545 280 1547 181 1509 Q135 1494 129 1444
+                       C110 1296 145 1103 201 986 C248 890 311 852 447 852 Z"
+                    fill="url(#bodyCeramic)" stroke="#9799a8" stroke-width="3"/>
+              <g id="shoulderDetails" fill="#76798b">
+                <path d="M213 984 Q239 916 294 883 Q283 920 251 965 Q225 998 213 984 Z"/>
+                <path d="M685 984 Q659 916 604 883 Q615 920 647 965 Q673 998 685 984 Z"/>
+              </g>
+              <path d="M129 1306 Q448 1348 773 1306" fill="none" stroke="#9597a6" stroke-opacity=".52" stroke-width="3"/>
+            </g>
+            <g id="headPose">
+              <g id="antennaMounts">
+                <g transform="translate(219 0)"><use id="leftAntenna" href="#antennaShaft"/></g>
+                <g transform="translate(681 0)"><use id="rightAntenna" href="#antennaShaft"/></g>
+                <g fill="url(#antennaMetal)">
+                <rect x="201" y="441" width="36" height="62" rx="7"/>
+                <rect x="663" y="441" width="36" height="62" rx="7"/>
+                </g>
+              </g>
+              <path id="headShell" d="M449 454 C559 454 622 453 673 475
+                       C733 503 754 551 754 620 L754 695
+                       C754 783 715 828 621 830
+                       Q451 834 281 830 C188 828 145 786 145 697
+                       L145 620 C145 552 166 507 222 478 C274 454 338 454 449 454 Z"
+                    fill="url(#headPorcelain)" stroke="#b9bac0" stroke-width="2.5"/>
+              <g id="faceplate">
+                <rect x="398" y="647" width="130" height="22" rx="6" fill="#191a1c"/>
+                <path d="M403 651 H525" stroke="#65656a" stroke-width="2.5"/>
+                <g fill="url(#lensBezel)">
+                  <circle cx="326" cy="658" r="86"/>
+                  <circle cx="584" cy="658" r="73"/>
+                </g>
+                <image href="reachy-full-robot.png" width="956" height="1645" clip-path="url(#lensGlass)"/>
+              </g>
+            </g>
+          </svg>
+          </button>
+          <figcaption class="viewer-bar">
+            <span id="viewSource" aria-live="polite">Demo motion</span><span id="poseConnection" role="status">Connecting to robot…</span>
+          </figcaption>
+        </figure>
+        <figure class="camera-view">
+          <div class="camera">
+            <img id="cameraImage" alt="Live view from Reachy's camera" hidden>
+            <div class="guide" id="guide" hidden><span>Align QR here</span></div>
+            <div id="state" role="status" aria-live="polite">Connecting to Reachy's camera…</div>
+          </div>
+          <figcaption class="camera-caption"><strong>Reachy's camera</strong>Keep your ticket visible.</figcaption>
+        </figure>
+      </div>
+      <p class="guest-note">Open your ticket QR code and wait for Reachy to confirm your check-in.</p>
+    </main>
+  </div>
+  <script src="portrait-motion.js"></script>
+  <script src="guest.js"></script>
+</body>
+</html>
