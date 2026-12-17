@@ -202,6 +202,10 @@
     #keyDialog p{font-size:13px;color:var(--muted)}
     #keyDialog label{display:block;font-size:13px;font-weight:600;margin:18px 0 6px}
     #keyInput{width:100%;padding:12px;font:inherit;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:3px}
+    .session-controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+    .session-controls select,.session-controls input{font:inherit;font-size:11px;background:transparent;border:1px solid var(--line);border-radius:2px;padding:5px 7px;color:var(--ink)}
+    .session-controls select{cursor:pointer}.session-controls input{width:80px}
+    .session-controls input[hidden]{display:none}.mode:disabled{cursor:default;opacity:.65}
     #keyDialog .actions{margin-top:16px;justify-content:flex-end}
     #keyMessage{min-height:20px}
     @media(max-width:600px){.topnav{display:none}.operator-tools{gap:8px}.operator-tools button,.operator-tools a{font-size:10px}.top-right{margin-left:8px}.brand-mark{width:24px}.brand span:last-child{white-space:nowrap}}
@@ -311,7 +315,7 @@
         <section class="workbench" aria-labelledby="modeTitle">
           <div class="section-head">
             <h2 id="modeTitle">Choose up to two modes</h2>
-            <span class="small-label" id="modeCount">2 of 2 selected</span>
+            <div class="session-controls"><label for="sessionType" class="small-label">Session</label><select id="sessionType" aria-label="Session type"><option value="demo">Demo</option><option value="live">Live</option></select><input id="serialPort" aria-label="Reachy COM port; blank for automatic" placeholder="Auto COM" maxlength="9" hidden><span class="small-label" id="modeCount">2 of 2 selected</span></div>
           </div>
           <div class="mode-list" role="group" aria-labelledby="modeTitle" aria-describedby="modeCount"><button class="mode" type="button" data-mode="greeter" aria-pressed="true"><span class="mode-title">Greeter</span><span class="mode-detail">Welcome guests</span></button><button class="mode" type="button" data-mode="translator" aria-pressed="true"><span class="mode-title">Translator</span><span class="mode-detail">Bridge two languages</span></button><button class="mode" type="button" data-mode="compliment" aria-pressed="false"><span class="mode-title">Compliments</span><span class="mode-detail">Notice a detail</span></button></div>
           <div class="mode-desc" id="modeDescription" aria-live="polite">Welcome a guest in English and Spanish.</div>
@@ -326,9 +330,9 @@
           </header>
           <dl class="service-list">
             <div><dt>Robot pose</dt><dd id="poseStatus">Disconnected</dd></div>
-            <div><dt>Camera</dt><dd>Unchecked</dd></div>
-            <div><dt>Audio</dt><dd>Unchecked</dd></div>
-            <div><dt>Voice service</dt><dd>Unchecked</dd></div>
+            <div><dt>Camera</dt><dd id="cameraStatus">Unchecked</dd></div>
+            <div><dt>Audio</dt><dd id="audioStatus">Unchecked</dd></div>
+            <div><dt>Voice service</dt><dd id="voiceStatus">Unchecked</dd></div>
           </dl>
         </aside>
       </div>
@@ -352,7 +356,9 @@
     (()=>{
       const buttons = [...document.querySelectorAll('.mode[data-mode]')];
       const modeNames = buttons.map(button => button.dataset.mode);
-      const maxModes = 2;
+      let liveMode = false, liveBusy = false, liveAvailable = false, liveKnown = false;
+      let liveState = null, liveError = '', previousState = '', pending = false;
+      const isLocal = location.origin === 'http://127.0.0.1:8766';
       let selected = buttons.filter(button => button.getAttribute('aria-pressed') === 'true')
         .map(button => button.dataset.mode);
       let running = false;
@@ -388,8 +394,10 @@
         const connecting = state === 'connecting';
         $('topStatus').dataset.state = live ? 'ready' : 'offline';
         $('topStatusText').textContent = live ? 'Live · pose mirror' : connecting ? 'Connecting…' : 'Offline · demo motion';
-        $('readyState').textContent = live ? 'Pose only' : connecting ? 'Connecting' : 'Offline';
-        $('readyState').dataset.live = String(live);
+        if (!liveMode) {
+          $('readyState').textContent = live ? 'Pose only' : connecting ? 'Connecting' : 'Offline';
+          $('readyState').dataset.live = String(live);
+        }
         $('poseStatus').textContent = live ? 'Receiving' : connecting ? 'Connecting' : 'Disconnected';
         $('checkConnection').textContent = live ? 'Disconnect mirror' : connecting ? 'Cancel connection' : 'Mirror local Reachy';
         print(message);
@@ -402,16 +410,107 @@
 
       function renderModes() {
         const [headline, description] = roleCopy[selected.join('+')];
-        buttons.forEach(button => button.setAttribute('aria-pressed', String(selected.includes(button.dataset.mode))));
+        buttons.forEach(button => {
+          button.setAttribute('aria-pressed', String(selected.includes(button.dataset.mode)));
+          button.disabled = liveMode && (liveBusy || pending);
+        });
         $('headline').textContent = headline;
-        $('modeDescription').textContent = description;
-        $('modeCount').textContent = `${selected.length} of ${maxModes} ${running ? 'on' : 'selected'}`;
-        $('startButton').disabled = running || !selected.length;
-        $('stopButton').disabled = !running;
-        $('sessionLabel').textContent = running ? 'Preview · ' + selectedLabel() : 'No session running';
-        $('startHint').textContent = running ? 'Type sample for another exchange.' : 'Try a scripted exchange in the console.';
+        $('subhead').textContent = liveMode ? 'Connect Reachy and start a live session from this desk.' : 'Pair two roles for Reachy to try in one session.';
+        $('modeDescription').textContent = liveMode && selected.length ?
+          ({greeter:'Check in guests using Luma and welcome them.', translator:'Relay a live conversation between two languages.', compliment:'Offer friendly, specific outfit compliments.'})[selected[0]] : description;
+        $('modeTitle').textContent = liveMode ? 'Choose a live mode' : 'Choose up to two modes';
+        $('modeCount').textContent = liveMode ? (liveBusy ? 'Session active' : '1 mode at a time') : `${selected.length} of 2 ${running ? 'on' : 'selected'}`;
+        $('sessionType').value = liveMode ? 'live' : 'demo';
+        $('sessionType').disabled = pending || liveBusy;
+        $('serialPort').hidden = !liveMode;
+        $('serialPort').disabled = pending || liveBusy;
+        $('startButton').textContent = liveMode ? 'Start Reachy' : 'Start preview';
+        $('stopButton').textContent = liveMode ? 'Stop Reachy' : 'Stop preview';
+        $('startButton').disabled = liveMode ? (!liveAvailable || !liveKnown || liveBusy || pending || !selected.length) : running || !selected.length;
+        $('stopButton').disabled = liveMode ? (!liveKnown || !liveBusy || pending || liveState?.state === 'stopping') : !running;
+        $('sessionLabel').textContent = liveMode ? (liveBusy ? 'Live · ' + selectedLabel() : 'No live session running') : running ? 'Preview · ' + selectedLabel() : 'No session running';
+        $('startHint').textContent = liveMode ? (liveError || (!liveKnown ? 'Connecting to local control…' : !liveAvailable ? 'Live control requires the Windows Field Desk server.' : liveState?.message || 'Connect and power on Reachy.')) : running ? 'Type sample for another exchange.' : 'Try a scripted exchange in the console.';
+        if (liveMode) {
+          $('readyState').textContent = !liveKnown ? 'Unknown' : ({idle:'Offline',starting:'Starting',running:'Voice connected',reconnecting:'Reconnecting',stopping:'Stopping',shutdown_failed:'Stop failed',error:'Check logs'})[liveState?.state] || 'Offline';
+          $('readyState').dataset.live = String(liveKnown && liveState?.state === 'running');
+          $('cameraStatus').textContent = selected[0] === 'greeter' ? 'See guest screen' : 'Test on robot';
+          $('audioStatus').textContent = 'Test on robot';
+          $('voiceStatus').textContent = !liveKnown ? 'Unknown' : liveState?.voiceReady ? 'Connected' : 'Not connected';
+        } else {
+          $('readyState').textContent = connection.connected ? 'Pose only' : 'Offline';
+          $('readyState').dataset.live = String(connection.connected);
+          $('cameraStatus').textContent = $('audioStatus').textContent = $('voiceStatus').textContent = 'Unchecked';
+        }
       }
 
+      function selectSession(type) {
+        if (liveBusy || pending) return;
+        liveMode = type === 'live';
+        if (liveMode) {
+          if (running) { running = false; print('Preview stopped.'); }
+          selected = [selected[0] || 'greeter'];
+        }
+        liveError = '';
+        renderModes();
+      }
+
+      function acceptLive(data) {
+        if (!liveKnown) liveError = '';
+        if (!liveState && data.supported && !running && selected.join('+') === 'greeter+translator') { liveMode = true; selected = ['greeter']; }
+        liveKnown = true;
+        liveAvailable = data.supported;
+        liveState = data;
+        liveBusy = ['starting','running','reconnecting','stopping','shutdown_failed'].includes(data.state);
+        if (liveBusy) {
+          running = false; liveMode = true;
+          if (modeNames.includes(data.mode)) selected = [data.mode];
+        }
+        if (data.daemonReady && !connection.connected && previousState === 'starting' && data.state === 'running' && $('checkConnection').textContent === 'Mirror local Reachy') connection.toggle();
+        if (data.state !== previousState && (liveMode || liveBusy)) print(data.message, data.state === 'error' ? 'error' : 'response');
+        previousState = data.state;
+        renderModes();
+      }
+
+      let polling = false, actionVersion = 0;
+      async function pollLive() {
+        if (!isLocal || polling || pending) return;
+        polling = true;
+        const version = actionVersion;
+        try {
+          const response = await fetch('/api/live', {cache:'no-store', signal:AbortSignal.timeout(3000)});
+          if (!response.ok) throw Error();
+          const data = await response.json();
+          if (version === actionVersion) acceptLive(data);
+        } catch {
+          if (version !== actionVersion) return;
+          liveKnown = false;
+          if (liveMode) {
+            liveError = 'Local control unavailable. Reconnect the Field Desk server; check Reachy before unplugging.';
+            renderModes();
+          }
+        } finally { polling = false; }
+      }
+      async function liveAction(action) {
+        if (!liveKnown || !liveAvailable || pending || (action === 'start' && (liveBusy || selected.length !== 1))
+            || (action === 'stop' && !liveBusy)) return;
+        pending = true; actionVersion++; liveError = ''; renderModes();
+        try {
+          const settings = await fetch('/api/settings', {cache:'no-store', signal:AbortSignal.timeout(3000)});
+          if (!settings.ok) throw Error();
+          const {token} = await settings.json();
+          const response = await fetch('/api/live/' + action, {
+            method:'POST', headers:{'Content-Type':'application/json','X-Reachy-Token':token},
+            body:JSON.stringify(action === 'start' ? {mode:selected[0], serialPort:$('serialPort').value.trim()} : {}),
+            signal:AbortSignal.timeout(5000)
+          });
+          const data = await response.json();
+          if (!response.ok) { liveError = data.error || 'Live request failed.'; print(liveError,'error'); }
+          else acceptLive(data);
+        } catch { liveError = 'Could not confirm the request. Checking local control…'; }
+        finally { pending = false; renderModes(); pollLive(); }
+      }
+
+      $('sessionType').addEventListener('change', event => selectSession(event.target.value));
       function playSample() {
         const contentRoles = selected.filter(mode => mode !== 'translator');
         if (!contentRoles.length) contentRoles.push('translator');
@@ -424,12 +523,13 @@
       }
 
       function applyModes(requested) {
+        if (liveMode && (liveBusy || pending)) return print("Stop Reachy before changing mode.", "error");
         if (requested.some(mode => !modeNames.includes(mode))) {
           return print('Choose greeter, translator or compliment.', 'error');
         }
         const next = modeNames.filter(mode => requested.includes(mode));
-        if (next.length > maxModes) {
-          const message = 'Choose up to two modes. Turn one off to make room.';
+        if (next.length > (liveMode ? 1 : 2)) {
+          const message = liveMode ? "Choose one live mode." : "Choose up to two modes. Turn one off to make room.";
           $('startHint').textContent = message;
           return print(message, 'error');
         }
@@ -445,13 +545,22 @@
 
       buttons.forEach(button => button.addEventListener('click', () => {
         const mode = button.dataset.mode;
-        applyModes(selected.includes(mode) ? selected.filter(id => id !== mode) : [...selected, mode]);
+        applyModes(liveMode ? [mode] : selected.includes(mode) ? selected.filter(id => id !== mode) : [...selected, mode]);
       }));
       renderModes();
+      if (isLocal) {
+        pollLive();
+        setInterval(pollLive, 1500);
+      } else $('sessionType').querySelector('[value="live"]').disabled = true;
       function command(raw) {
         const c = raw.trim().toLowerCase();
         if (!c) return;
         print(`reachy › ${raw}`, 'prompt');
+        if (liveMode && c === 'start') return liveAction('start');
+        if (liveMode && c === 'stop') return liveAction('stop');
+        if (liveMode && c === 'sample') return print('Sample is only available in Demo.', 'error');
+        if (liveMode && c === 'status') return print(liveState?.message || 'Local control unavailable.');
+        if (liveMode && c === 'help') return print('Select a single mode, then start or stop. Use status to check the live session.');
         if (c === 'help') return print('Set one or two roles: mode greeter translator. Names: greeter, translator, compliment. Clear with mode none. Preview: start, sample, stop. Inspect with status.');
         if (c === 'status') {
           const source = connection.connected ? 'live pose mirror' : 'offline demo';

@@ -5,11 +5,14 @@ import os
 import re
 import secrets
 import tempfile
+import sys
+import webbrowser
 from pathlib import Path
 
 from aiohttp import ClientSession, ClientTimeout, web
 
 from greeter.config import load_dotenv
+from greeter.live_control import LiveControl
 
 ROOT = Path(__file__).resolve().parent.parent
 PORT = 8766
@@ -68,9 +71,10 @@ def camera_port(path: Path) -> int:
     return port
 
 
-def make_app(root: Path = ROOT) -> web.Application:
+def make_app(root: Path = ROOT, live: LiveControl | None = None) -> web.Application:
     env_path = root / ".env"
     token = secrets.token_urlsafe(32)
+    live = live if live is not None else LiveControl(root)
 
     @web.middleware
     async def local_only(request, handler):
@@ -114,6 +118,35 @@ def make_app(root: Path = ROOT) -> web.Application:
             return web.json_response({"error": "Could not write .env. Check folder permissions."}, status=500)
         return web.json_response({"configured": True})
 
+    async def live_status(request):
+        return web.json_response(live.status())
+
+    async def live_action(request):
+        if (request.headers.get("Origin") != ORIGIN
+                or not secrets.compare_digest(request.headers.get("X-Reachy-Token", ""), token)):
+            return web.json_response({"error": "Request not authorised"}, status=403)
+        if request.content_type != "application/json":
+            return web.json_response({"error": "JSON required"}, status=415)
+        try:
+            body = await request.json()
+            if not isinstance(body, dict):
+                raise ValueError("Invalid live request.")
+            if request.match_info["action"] == "start":
+                mode, port = body.get("mode"), body.get("serialPort", "")
+                if not isinstance(mode, str) or not isinstance(port, str):
+                    raise ValueError("Select one valid mode and COM port.")
+                live.start(mode, port.strip().upper())
+            else:
+                live.stop()
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        except RuntimeError as exc:
+            return web.json_response({"error": str(exc)}, status=409)
+        return web.json_response(live.status(), status=202)
+
+    async def cleanup(_app):
+        await live.close()
+
     async def camera(request):
         try:
             async with ClientSession(timeout=ClientTimeout(total=2), trust_env=False) as session:
@@ -134,6 +167,9 @@ def make_app(root: Path = ROOT) -> web.Application:
         return web.Response(status=503)
 
     app = web.Application(middlewares=[local_only], client_max_size=2048)
+    app.on_cleanup.append(cleanup)
+    app.router.add_get("/api/live", live_status)
+    app.router.add_post("/api/live/{action:start|stop}", live_action)
     app.router.add_get("/api/settings", settings)
     app.router.add_post("/api/settings/key", update_key)
     app.router.add_get("/api/camera", camera)
@@ -144,4 +180,11 @@ def make_app(root: Path = ROOT) -> web.Application:
 
 if __name__ == "__main__":
     print(f"Reachy Field Desk: {ORIGIN}", flush=True)
-    web.run_app(make_app(), host="127.0.0.1", port=PORT, access_log=None, print=None)
+    def ready(message):
+        print(message, flush=True)
+        if "--open-browser" in sys.argv:
+            try:
+                webbrowser.open(ORIGIN)
+            except Exception:
+                print(f"Open {ORIGIN} manually in your browser.", flush=True)
+    web.run_app(make_app(), host="127.0.0.1", port=PORT, access_log=None, print=ready)

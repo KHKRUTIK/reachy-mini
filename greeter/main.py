@@ -292,6 +292,8 @@ def main() -> None:
         logging.getLogger(noisy).setLevel(logging.WARNING)
     # Treat `pkill` (SIGTERM) like Ctrl+C so cleanup runs and head tracking is switched off.
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
+    if hasattr(signal, "SIGBREAK"):
+        signal.signal(signal.SIGBREAK, signal.getsignal(signal.SIGINT))
     try:
         asyncio.run(amain())
     except KeyboardInterrupt:
