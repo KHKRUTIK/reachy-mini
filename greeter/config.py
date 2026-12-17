@@ -1,6 +1,8 @@
 """Runtime settings, read from the environment (.env)."""
 from __future__ import annotations
 
+import os
+from pathlib import Path
 from dataclasses import dataclass
 from typing import Mapping
 
@@ -44,3 +46,24 @@ def load_settings(env: Mapping[str, str]) -> Settings:
     if overrides.get("mode", "greeter") not in MODES:
         raise ValueError(f"REACHY_MODE must be one of {', '.join(MODES)}")
     return Settings(openai_api_key=key, **overrides)
+
+
+def load_dotenv(path: Path, environ: Mapping[str, str] | None = None) -> dict[str, str]:
+    """Load saved settings consistently in the robot and local Field Desk."""
+    env = dict(os.environ if environ is None else environ)
+    if path.exists():
+        for line in path.read_text(encoding="utf-8-sig").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            key = key.strip()
+            if key.startswith("export "):
+                key = key[7:].strip()
+            value = value.strip().strip('"').strip("'")
+            # A newly saved nonempty key supersedes a stale inherited key.
+            if key == "OPENAI_API_KEY" and value:
+                env[key] = value
+            else:
+                env.setdefault(key, value)
+    return env

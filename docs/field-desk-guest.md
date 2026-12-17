@@ -31,3 +31,15 @@ feature. Keep the guest display away from bystanders' view and open only while
 check-in is active. No API key is needed to open the settings or guest screen.
 The guest camera waits when the robot/Greeter backend is not running. Do not
 expose the local server beyond loopback. The display is not a separate network kiosk.
+
+
+## Windows startup readiness
+
+The original Windows `start.ps1` is a local file, not part of this branch.
+It should check the current daemon status, not only text left in an old
+daemon.log. The SDK v1.14.0 log-file option appends to existing logs.
+While the robot is stopped, archive or remove the old daemon.log before
+starting a new session, and confirm the live status at
+http://127.0.0.1:8000/api/daemon/status. Greeter INFO messages are now sent
+to stdout, which the Windows launcher captures as logs/greeter.log.
+Reserve port 8766 for Field Desk; the Greeter port defaults to 8765.

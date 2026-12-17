@@ -7,4 +7,5 @@ Push-Location $Root
 try {
     Write-Host 'Open http://127.0.0.1:8766 in your browser. Leave this terminal open.'
     & $Python -m greeter.field_desk
+    if ($LASTEXITCODE -ne 0) { throw "Field Desk exited with code $LASTEXITCODE." }
 } finally { Pop-Location }

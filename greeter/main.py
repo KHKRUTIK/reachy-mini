@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
+import sys
 import signal
 import time
 from pathlib import Path
@@ -18,7 +18,8 @@ from greeter.arrival import ArrivalPrompter
 from greeter.checkin import CheckinGate, ScanResult
 from greeter.complimenter import DANCE_TOOL, INSTRUCTIONS as COMPLIMENTER_INSTRUCTIONS, WAKE_LINE, Complimenter
 from greeter.compliment import crop_below_face, rate_outfit, suggest_compliment
-from greeter.config import Settings, load_settings
+from greeter.config import Settings, load_dotenv, load_settings
+from greeter.camera_access import CameraAccess
 from greeter.event_info import build_instructions, fetch_event_text
 from greeter.greeter import Greeter
 from greeter.robot import Moves
@@ -30,22 +31,6 @@ from greeter.voice import RealtimeVoice
 
 ROOT = Path(__file__).resolve().parent.parent
 log = logging.getLogger("greeter")
-
-
-def load_dotenv(path: Path) -> dict[str, str]:
-    env = dict(os.environ)
-    if path.exists():
-        for line in path.read_text(encoding="utf-8-sig").splitlines():
-            line = line.strip()
-            if line and not line.startswith("#") and "=" in line:
-                k, v = line.split("=", 1)
-                key, value = k.strip(), v.strip().strip('"').strip("'")
-                # The operator's saved key should supersede an expired inherited key.
-                if key == "OPENAI_API_KEY" and value:
-                    env[key] = value
-                else:
-                    env.setdefault(key, value)
-    return env
 
 
 async def face_loop(settings: Settings, greeter: Greeter, presence: dict) -> None:
@@ -219,11 +204,12 @@ async def amain() -> None:
         async with httpx.AsyncClient(timeout=3.0) as client:
             await client.post(f"{settings.daemon_url}/api/media/tracking/enable")
 
+        camera = CameraAccess(mini.media.get_frame)
         detector = FaceDetector()
         openai_client = AsyncOpenAI(api_key=settings.openai_api_key)
 
         async def get_compliment() -> str | None:
-            frame = mini.media.get_frame()  # in memory only, never saved
+            frame = camera.read()  # in memory only, never saved
             if frame is None:
                 log.info("compliment: no camera frame")
                 return None
@@ -236,7 +222,7 @@ async def amain() -> None:
 
         async def rate_current_fit() -> dict:
             out = await rate_fit(
-                mini.media.get_frame,  # in memory only, never saved
+                camera.read,  # in memory only, never saved
                 detector.detect,
                 lambda jpeg: rate_outfit(openai_client, settings.compliment_model, jpeg),
             )
@@ -255,7 +241,7 @@ async def amain() -> None:
         greeter_ref.append(greeter)
 
         def sees_face() -> bool:
-            frame = mini.media.get_frame()  # in memory only, never saved
+            frame = camera.read()  # in memory only, never saved
             return frame is not None and bool(detector.detect(frame))
 
         async def look_at_me() -> bool:
@@ -274,7 +260,7 @@ async def amain() -> None:
         scans: asyncio.Queue[ScanResult] = asyncio.Queue()
         def preview_frame() -> bytes | None:
             # Reuse the SDK camera; never open a competing USB camera or save a frame.
-            frame = mini.media.get_frame()
+            frame = camera.try_read()
             if frame is None:
                 return None
             h, w = frame.shape[:2]
@@ -301,7 +287,7 @@ async def amain() -> None:
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    logging.basicConfig(level=logging.INFO, stream=sys.stdout, force=True, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     for noisy in ("httpx", "zeroconf", "aiohttp.access"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
     # Treat `pkill` (SIGTERM) like Ctrl+C so cleanup runs and head tracking is switched off.

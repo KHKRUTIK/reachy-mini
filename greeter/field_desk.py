@@ -9,6 +9,8 @@ from pathlib import Path
 
 from aiohttp import ClientSession, ClientTimeout, web
 
+from greeter.config import load_dotenv
+
 ROOT = Path(__file__).resolve().parent.parent
 PORT = 8766
 HOST = f"127.0.0.1:{PORT}"
@@ -59,17 +61,11 @@ def save_key(path: Path, key: str) -> None:
 
 
 def camera_port(path: Path) -> int:
-    value = os.environ.get("GREETER_PORT")
-    if not value:
-        for line in read_env(path).splitlines():
-            if line.strip().startswith("GREETER_PORT="):
-                value = line.split("=", 1)[1].strip()
-                break
-    try:
-        port = int(value or 8765)
-        return port if 1 <= port <= 65535 and port != PORT else 8765
-    except ValueError:
-        return 8765
+    value = load_dotenv(path).get("GREETER_PORT")
+    port = int(value or 8765)
+    if not 1 <= port <= 65535 or port == PORT:
+        raise ValueError("GREETER_PORT must be a valid separate port")
+    return port
 
 
 def make_app(root: Path = ROOT) -> web.Application:
