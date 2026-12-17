@@ -18,6 +18,7 @@ def make_app(
     queue: asyncio.Queue[ScanResult],
     debug_log_path: Path,
     clock: Callable[[], float] = time.monotonic,
+    preview_frame: Callable[[], bytes | None] | None = None,
 ) -> web.Application:
     async def scan(request: web.Request) -> web.Response:
         if request.content_type != "application/json":  # blocks simple cross-site form/text posts
@@ -49,7 +50,26 @@ def make_app(
     async def health(_: web.Request) -> web.Response:
         return web.json_response({"ok": True})
 
+    preview_lock = asyncio.Lock()
+
+    async def camera_frame(request: web.Request) -> web.Response:
+        # The local Field Desk proxy is the only intended caller. No CORS or caching.
+        headers = {"Cache-Control": "no-store", "Cross-Origin-Resource-Policy": "same-origin"}
+        if request.headers.get("X-Reachy-Preview") != "1":
+            return web.Response(status=403, headers=headers)
+        if preview_frame is None or preview_lock.locked():
+            return web.Response(status=503, headers=headers)
+        async with preview_lock:
+            try:
+                jpeg = await asyncio.to_thread(preview_frame)
+            except Exception:
+                jpeg = None
+        if not jpeg:
+            return web.Response(status=503, headers=headers)
+        return web.Response(body=jpeg, content_type="image/jpeg", headers=headers)
+
     app = web.Application()
+    app.router.add_get("/camera-frame", camera_frame)
     app.router.add_post("/scan", scan)
     app.router.add_post("/debug", debug)
     app.router.add_get("/health", health)

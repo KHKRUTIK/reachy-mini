@@ -35,11 +35,16 @@ log = logging.getLogger("greeter")
 def load_dotenv(path: Path) -> dict[str, str]:
     env = dict(os.environ)
     if path.exists():
-        for line in path.read_text().splitlines():
+        for line in path.read_text(encoding="utf-8-sig").splitlines():
             line = line.strip()
             if line and not line.startswith("#") and "=" in line:
                 k, v = line.split("=", 1)
-                env.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+                key, value = k.strip(), v.strip().strip('"').strip("'")
+                # The operator's saved key should supersede an expired inherited key.
+                if key == "OPENAI_API_KEY" and value:
+                    env[key] = value
+                else:
+                    env.setdefault(key, value)
     return env
 
 
@@ -267,7 +272,19 @@ async def amain() -> None:
         greeter.conversation_active = lambda: voice.active_within(10.0)
 
         scans: asyncio.Queue[ScanResult] = asyncio.Queue()
-        runner = await start_server(make_app(scans, ROOT / "logs" / "scanner-debug.log"), settings.server_port)
+        def preview_frame() -> bytes | None:
+            # Reuse the SDK camera; never open a competing USB camera or save a frame.
+            frame = mini.media.get_frame()
+            if frame is None:
+                return None
+            h, w = frame.shape[:2]
+            if w > 960:
+                frame = cv2.resize(frame, (960, max(1, round(h * 960 / w))), interpolation=cv2.INTER_AREA)
+            ok, jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 75])
+            return jpeg.tobytes() if ok else None
+
+        runner = await start_server(make_app(scans, ROOT / "logs" / "scanner-debug.log",
+                                             preview_frame=preview_frame), settings.server_port)
         log.info("greeter ready on http://127.0.0.1:%d", settings.server_port)
         try:
             await asyncio.gather(

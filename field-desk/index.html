@@ -192,11 +192,24 @@
       .service-list > div { flex-wrap: wrap; gap: 0 5px; padding-block: 3px; font-size: 12px; }
       .service-list dd { font-size: 11px; }
     }
+    .operator-tools{display:flex;align-items:center;gap:12px;margin-left:auto}
+    .operator-tools button,.operator-tools a{font:inherit;font-size:12px;color:var(--ink);border:0;border-bottom:1px solid transparent;background:none;padding:9px 2px;cursor:pointer;text-decoration:none;white-space:nowrap}
+    .operator-tools button:hover,.operator-tools a:hover{border-bottom-color:#c85a30;color:#c85a30}
+    .topnav{margin-left:20px;margin-right:16px}
+    #keyDialog{width:min(460px,calc(100% - 32px));border:1px solid var(--line);border-radius:8px;padding:26px;background:#f1f0ec;color:var(--ink);box-shadow:0 18px 70px #0003}
+    #keyDialog::backdrop{background:#20211f88}
+    #keyDialog h2{font-size:25px;letter-spacing:-.045em;margin:0 0 8px}
+    #keyDialog p{font-size:13px;color:var(--muted)}
+    #keyDialog label{display:block;font-size:13px;font-weight:600;margin:18px 0 6px}
+    #keyInput{width:100%;padding:12px;font:inherit;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:3px}
+    #keyDialog .actions{margin-top:16px;justify-content:flex-end}
+    #keyMessage{min-height:20px}
+    @media(max-width:600px){.topnav{display:none}.operator-tools{gap:8px}.operator-tools button,.operator-tools a{font-size:10px}.top-right{margin-left:8px}.brand-mark{width:24px}.brand span:last-child{white-space:nowrap}}
   </style>
 </head>
 <body>
   <div class="app">
-    <header class="topbar"><div class="brand"><span class="brand-mark"><img src="reachy-face-logo.png" alt="" aria-hidden="true"></span><span>Reachy <span style="color:var(--muted);font-weight:400">Mini</span></span></div><nav class="topnav" aria-label="Page sections"><a href="#modes">Modes</a><a href="#console">Console</a></nav><div class="top-right" id="topStatus" data-state="offline" aria-live="polite"><span class="status-led"></span><span id="topStatusText">Offline · demo motion</span></div></header>
+    <header class="topbar"><div class="brand"><span class="brand-mark"><img src="reachy-face-logo.png" alt="" aria-hidden="true"></span><span>Reachy <span style="color:var(--muted);font-weight:400">Mini</span></span></div><div class="operator-tools"><button id="guestButton" type="button">Guest camera</button><button id="keyButton" type="button">API key</button></div><nav class="topnav" aria-label="Page sections"><a href="#modes">Modes</a><a href="#console">Console</a></nav><div class="top-right" id="topStatus" data-state="offline" aria-live="polite"><span class="status-led"></span><span id="topStatusText">Offline · demo motion</span></div></header>
     <main>
       <div class="heading">
         <figure class="robot-art">
@@ -323,6 +336,17 @@
       <div class="footer"><span>Local control · no telemetry sent by this prototype</span><span id="sessionLabel">No session running</span></div>
     </main>
   </div>
+  <dialog id="keyDialog" aria-labelledby="keyTitle">
+    <form id="keyForm">
+      <h2 id="keyTitle">OpenAI API key</h2>
+      <p id="keyState">Checking local configuration…</p>
+      <label for="keyInput">New secret key</label>
+      <input id="keyInput" type="password" autocomplete="off" spellcheck="false" required placeholder="sk-…" maxlength="503">
+      <p id="keyMessage" role="status" aria-live="polite">Saved only to the local .env file. Restart the robot app to use a new key.</p>
+      <div class="actions"><button class="button" id="keyCancel" type="button">Cancel</button><button class="button primary" id="keySave" type="submit">Save key</button></div>
+    </form>
+  </dialog>
+  <script src="operator-settings.js"></script>
   <script src="portrait-motion.js"></script>
   <script>
     (()=>{

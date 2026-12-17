@@ -9,3 +9,6 @@ vendor/
 docs/reel-script.md
 .DS_Store
 .pytest_cache/
+
+
+.env.*.tmp
